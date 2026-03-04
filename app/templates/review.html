@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+{% block title %}复习 - {{ deck_name }} - Memory Fighter{% endblock %}
+
+{% block content %}
+<div x-data="reviewApp()" x-init="loadCards()" @keydown.window="handleKey($event)" class="max-w-2xl mx-auto space-y-4">
+    <!-- Error banner (Feature 5) -->
+    <div x-show="errorMsg" x-transition class="bg-red-100 border border-red-300 text-red-700 px-4 py-3 rounded-lg flex items-center justify-between">
+        <span x-text="errorMsg"></span>
+        <button @click="errorMsg = ''" class="text-red-500 hover:text-red-700">&times;</button>
+    </div>
+
+    <!-- Top bar: progress + stats -->
+    <div class="flex items-center justify-between">
+        <div class="text-sm text-gray-500">
+            <span x-text="'复习: ' + reviewed + '/' + totalCards"></span>
+            <span class="ml-3 text-amber-600 font-medium" x-text="'+ ' + sessionXP + ' XP'"></span>
+        </div>
+        <div class="text-sm">
+            <span class="text-amber-600 font-bold" x-text="'Lv.' + currentLevel.level"></span>
+            <span class="text-gray-400 ml-1" x-text="currentLevel.xp + ' XP'"></span>
+        </div>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="bg-gray-200 rounded-full h-2">
+        <div class="bg-amber-500 rounded-full h-2 progress-bar" :style="'width: ' + progressPercent + '%'"></div>
+    </div>
+
+    <!-- Keyboard shortcut hint (Feature 1) -->
+    <div class="text-xs text-gray-400 text-center">
+        快捷键: <span class="font-mono bg-gray-100 px-1 rounded">空格</span> 翻转 |
+        <span class="font-mono bg-gray-100 px-1 rounded">0-5</span> 评分
+    </div>
+
+    <!-- Card area -->
+    <template x-if="!finished && currentCard">
+        <div class="relative">
+            <!-- XP float animation -->
+            <template x-for="xp in xpFloats" :key="xp.id">
+                <div class="absolute top-0 right-4 text-amber-500 font-bold text-lg xp-float pointer-events-none"
+                     x-text="'+' + xp.amount + ' XP'"></div>
+            </template>
+
+            <!-- Flip card -->
+            <div class="flip-card w-full card-min-h">
+                <div class="flip-card-inner w-full card-min-h" :class="{ 'flipped': showBack }">
+                    <!-- Front -->
+                    <div class="flip-card-front bg-white rounded-2xl shadow-lg p-6 md:p-8 flex flex-col items-center justify-center cursor-pointer card-min-h"
+                         @click="showBack = true">
+                        <div class="text-xs text-gray-400 uppercase tracking-wide mb-4">正面 - 点击翻转</div>
+                        <div class="text-lg md:text-xl text-gray-800 text-center leading-relaxed md-content" x-html="renderMd(currentCard.front)"></div>
+                    </div>
+                    <!-- Back -->
+                    <div class="flip-card-back bg-white rounded-2xl shadow-lg p-6 md:p-8 flex flex-col items-center justify-center card-min-h">
+                        <div class="text-xs text-gray-400 uppercase tracking-wide mb-4">背面</div>
+                        <div class="text-lg md:text-xl text-gray-800 text-center leading-relaxed md-content" x-html="renderMd(currentCard.back)"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rating buttons (show after flip) - Feature 4: responsive grid -->
+            <div x-show="showBack" x-transition class="mt-6">
+                <p class="text-center text-sm text-gray-500 mb-3">你的回忆质量如何？</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                    <button @click="submitAnswer(0)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-red-100 hover:bg-red-200 text-red-700 transition min-h-[48px]">
+                        <div class="text-lg">0</div>
+                        <div class="text-xs">完全忘记</div>
+                    </button>
+                    <button @click="submitAnswer(1)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-red-50 hover:bg-red-100 text-red-600 transition min-h-[48px]">
+                        <div class="text-lg">1</div>
+                        <div class="text-xs">看到才想起</div>
+                    </button>
+                    <button @click="submitAnswer(2)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-orange-50 hover:bg-orange-100 text-orange-600 transition min-h-[48px]">
+                        <div class="text-lg">2</div>
+                        <div class="text-xs">错误但熟悉</div>
+                    </button>
+                    <button @click="submitAnswer(3)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-yellow-50 hover:bg-yellow-100 text-yellow-700 transition min-h-[48px]">
+                        <div class="text-lg">3</div>
+                        <div class="text-xs">费力想起</div>
+                    </button>
+                    <button @click="submitAnswer(4)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-green-50 hover:bg-green-100 text-green-600 transition min-h-[48px]">
+                        <div class="text-lg">4</div>
+                        <div class="text-xs">稍有犹豫</div>
+                    </button>
+                    <button @click="submitAnswer(5)" :disabled="submitting" :class="{ 'opacity-50 cursor-not-allowed': submitting }"
+                        class="py-3 px-2 rounded-lg text-sm font-medium bg-green-100 hover:bg-green-200 text-green-700 transition min-h-[48px]">
+                        <div class="text-lg">5</div>
+                        <div class="text-xs">轻松回忆</div>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Loading -->
+    <template x-if="loading">
+        <div class="bg-white rounded-2xl shadow-lg p-12 text-center text-gray-400">
+            加载中...
+        </div>
+    </template>
+
+    <!-- Achievement popup -->
+    <template x-if="newAchievement">
+        <div class="fixed inset-0 bg-black/30 flex items-center justify-center z-50" @click="newAchievement = null">
+            <div class="bg-white rounded-2xl p-8 shadow-2xl text-center achieve-pop max-w-sm mx-4" @click.stop>
+                <div class="text-5xl mb-3" x-text="newAchievement.icon"></div>
+                <div class="text-lg font-bold text-amber-600 mb-1">成就解锁！</div>
+                <div class="text-xl font-bold text-gray-800" x-text="newAchievement.name"></div>
+                <div class="text-gray-500 text-sm mt-1" x-text="newAchievement.desc"></div>
+                <button @click="newAchievement = null" class="mt-4 bg-amber-600 hover:bg-amber-700 text-white px-6 py-2 rounded-lg transition">好的！</button>
+            </div>
+        </div>
+    </template>
+
+    <!-- Feature 3: Level-up celebration popup -->
+    <template x-if="showLevelUp">
+        <div class="fixed inset-0 bg-black/40 flex items-center justify-center z-50" @click="showLevelUp = false">
+            <div class="bg-gradient-to-br from-amber-400 to-orange-500 rounded-2xl p-8 shadow-2xl text-center level-up-pop max-w-sm mx-4 relative overflow-hidden" @click.stop>
+                <!-- Confetti particles -->
+                <div class="absolute inset-0 pointer-events-none">
+                    <div class="absolute top-1/2 left-1/4 w-3 h-3 bg-yellow-300 rounded-full confetti-burst" style="animation-delay: 0s;"></div>
+                    <div class="absolute top-1/2 left-1/2 w-2 h-2 bg-red-400 rounded-full confetti-burst" style="animation-delay: 0.1s;"></div>
+                    <div class="absolute top-1/2 left-3/4 w-3 h-3 bg-blue-400 rounded-full confetti-burst" style="animation-delay: 0.2s;"></div>
+                    <div class="absolute top-1/2 left-1/3 w-2 h-2 bg-green-400 rounded-full confetti-burst" style="animation-delay: 0.15s;"></div>
+                    <div class="absolute top-1/2 left-2/3 w-2 h-2 bg-purple-400 rounded-full confetti-burst" style="animation-delay: 0.25s;"></div>
+                </div>
+                <div class="text-5xl mb-3 sword-spin">&#9876;</div>
+                <div class="text-white text-lg font-bold mb-1">升级了！</div>
+                <div class="text-white text-4xl font-black" x-text="'Lv.' + currentLevel.level"></div>
+                <div class="text-amber-100 text-sm mt-2">继续战斗，对抗遗忘！</div>
+                <button @click="showLevelUp = false" class="mt-4 bg-white hover:bg-amber-50 text-amber-600 px-6 py-2 rounded-lg transition font-bold">继续！</button>
+            </div>
+        </div>
+    </template>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function reviewApp() {
+    return {
+        cards: [],
+        currentIndex: 0,
+        showBack: false,
+        loading: true,
+        finished: false,
+        reviewed: 0,
+        totalCards: {{ due_count }},
+        sessionXP: 0,
+        currentLevel: {{ level | tojson }},
+        xpFloats: [],
+        xpFloatId: 0,
+        newAchievement: null,
+        achievementQueue: [],
+        submitting: false,
+        errorMsg: '',
+        showLevelUp: false,
+        retryCount: 0,
+
+        get currentCard() {
+            return this.cards[this.currentIndex] || null;
+        },
+        get progressPercent() {
+            return this.totalCards > 0 ? Math.round(this.reviewed / this.totalCards * 100) : 0;
+        },
+
+        // Feature 1: Keyboard shortcuts
+        handleKey(event) {
+            if (this.finished || !this.currentCard) return;
+            // Ignore if typing in input/textarea
+            if (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA') return;
+
+            if (event.code === 'Space') {
+                event.preventDefault();
+                if (!this.showBack) {
+                    this.showBack = true;
+                }
+            } else if (this.showBack && !this.submitting) {
+                const key = event.key;
+                if (key >= '0' && key <= '5') {
+                    event.preventDefault();
+                    this.submitAnswer(parseInt(key));
+                }
+            }
+        },
+
+        // Feature 5: loadCards with retry
+        async loadCards() {
+            const maxRetries = 3;
+            let lastError = null;
+
+            // Restore session progress from sessionStorage (Feature 5)
+            const savedReviewed = sessionStorage.getItem('mf_reviewed_{{ deck_id }}');
+            const savedXP = sessionStorage.getItem('mf_sessionXP_{{ deck_id }}');
+            if (savedReviewed) this.reviewed = parseInt(savedReviewed) || 0;
+            if (savedXP) this.sessionXP = parseInt(savedXP) || 0;
+
+            for (let attempt = 0; attempt < maxRetries; attempt++) {
+                try {
+                    const resp = await fetch('/review/cards?deck_id={{ deck_id }}&mode={{ mode }}');
+                    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                    this.cards = await resp.json();
+                    this.totalCards = this.cards.length + this.reviewed;
+                    this.loading = false;
+                    this.errorMsg = '';
+                    if (this.cards.length === 0 && this.reviewed === 0) {
+                        this.finished = true;
+                        window.location.href = '/review/summary?reviewed=0&xp_earned=0';
+                    }
+                    return;
+                } catch (e) {
+                    lastError = e;
+                    console.error('loadCards attempt ' + (attempt + 1) + ' failed:', e);
+                    if (attempt < maxRetries - 1) {
+                        await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+                    }
+                }
+            }
+            this.loading = false;
+            this.errorMsg = '加载卡片失败，请刷新页面重试';
+        },
+
+        // Feature 5: submitAnswer with error handling
+        async submitAnswer(quality) {
+            if (this.submitting) return;
+            this.submitting = true;
+            this.errorMsg = '';
+
+            const oldLevel = this.currentLevel.level;
+
+            try {
+                const resp = await fetch('/review/answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ card_id: this.currentCard.id, quality })
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+
+                // XP animation
+                this.sessionXP += data.xp_earned;
+                this.xpFloatId++;
+                this.xpFloats.push({ id: this.xpFloatId, amount: data.xp_earned });
+                setTimeout(() => this.xpFloats.shift(), 1600);
+
+                // Update level
+                this.currentLevel = data.level;
+
+                // Feature 3: Level-up detection
+                if (data.level.level > oldLevel) {
+                    this.showLevelUp = true;
+                }
+
+                // Achievement popup
+                if (data.new_achievements && data.new_achievements.length > 0) {
+                    this.achievementQueue.push(...data.new_achievements);
+                    if (!this.newAchievement) {
+                        this.showNextAchievement();
+                    }
+                }
+
+                this.reviewed++;
+
+                // Feature 5: Save progress to sessionStorage
+                sessionStorage.setItem('mf_reviewed_{{ deck_id }}', this.reviewed);
+                sessionStorage.setItem('mf_sessionXP_{{ deck_id }}', this.sessionXP);
+
+            } catch (e) {
+                console.error('submitAnswer failed:', e);
+                this.errorMsg = '提交失败，请重试';
+                this.submitting = false;
+                return; // Don't advance to next card on failure
+            }
+
+            this.submitting = false;
+
+            // Next card
+            setTimeout(() => {
+                this.showBack = false;
+                this.currentIndex++;
+                if (this.currentIndex >= this.cards.length) {
+                    // Clear session storage on completion
+                    sessionStorage.removeItem('mf_reviewed_{{ deck_id }}');
+                    sessionStorage.removeItem('mf_sessionXP_{{ deck_id }}');
+                    this.finished = true;
+                    window.location.href = '/review/summary?reviewed=' + this.reviewed + '&xp_earned=' + this.sessionXP;
+                }
+            }, 300);
+        },
+
+        showNextAchievement() {
+            if (this.achievementQueue.length > 0) {
+                this.newAchievement = this.achievementQueue.shift();
+            }
+        }
+    }
+}
+</script>
+{% endblock %}

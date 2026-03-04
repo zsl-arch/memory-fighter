@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑卡片' if card else '添加卡片' }} - Memory Fighter{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-6">
+    <div class="flex items-center gap-3">
+        <a href="/decks/{{ deck.id }}" class="text-amber-600 hover:text-amber-800">&larr; {{ deck.name }}</a>
+    </div>
+
+    <h1 class="text-2xl font-bold text-gray-800">{{ '编辑卡片' if card else '添加卡片' }}</h1>
+
+    <form action="{{ '/cards/edit/' ~ card.id if card else '/cards/add/' ~ deck.id }}" method="post" class="bg-white rounded-xl p-6 shadow space-y-5">
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">正面（问题/提示）</label>
+            <textarea name="front" rows="3" required
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none resize-none"
+                placeholder="输入卡片正面内容...">{{ card.front if card else '' }}</textarea>
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">背面（答案/解释）</label>
+            <textarea name="back" rows="3" required
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none resize-none"
+                placeholder="输入卡片背面内容...">{{ card.back if card else '' }}</textarea>
+        </div>
+        <div class="flex gap-3">
+            <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white px-6 py-2 rounded-lg transition font-medium">
+                {{ '保存修改' if card else '添加卡片' }}
+            </button>
+            <a href="/decks/{{ deck.id }}" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-6 py-2 rounded-lg transition">取消</a>
+        </div>
+    </form>
+
+    {% if not card %}
+    <!-- Quick add: stay on page after adding -->
+    <div x-data="{ cards: [], front: '', back: '', msg: '' }" class="bg-white rounded-xl p-6 shadow">
+        <h2 class="text-lg font-bold text-gray-800 mb-4">批量添加</h2>
+        <p class="text-sm text-gray-500 mb-3">每行一张卡片，用 <code class="bg-gray-100 px-1 rounded">||</code> 分隔正面和背面</p>
+        <textarea x-model="bulkText" rows="6"
+            class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none resize-none font-mono text-sm"
+            placeholder="apple || 苹果&#10;book || 书&#10;cat || 猫"></textarea>
+        <button @click="
+            const lines = bulkText.trim().split('\n').filter(l => l.includes('||'));
+            if (lines.length === 0) { msg = '没有有效内容'; return; }
+            let count = 0;
+            const promises = lines.map(line => {
+                const [f, b] = line.split('||').map(s => s.trim());
+                if (!f || !b) return Promise.resolve();
+                const form = new FormData();
+                form.append('front', f);
+                form.append('back', b);
+                return fetch('/cards/add/{{ deck.id }}', { method: 'POST', body: form, redirect: 'manual' }).then(() => count++);
+            });
+            Promise.all(promises).then(() => { msg = '已添加 ' + count + ' 张卡片'; bulkText = ''; setTimeout(() => location.reload(), 800); });
+        " class="mt-3 bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 rounded-lg transition text-sm font-medium">
+            批量添加
+        </button>
+        <span x-show="msg" class="ml-3 text-green-600 text-sm" x-text="msg"></span>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

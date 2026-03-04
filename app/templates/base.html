@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Memory Fighter{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Feature 2: Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Card flip animation */
+        .flip-card { perspective: 1000px; }
+        .flip-card-inner {
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            position: relative;
+        }
+        .flip-card-inner.flipped { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back {
+            backface-visibility: hidden;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+        }
+        .flip-card-back { transform: rotateY(180deg); }
+
+        /* XP popup animation */
+        @keyframes xpFloat {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-60px); }
+        }
+        .xp-float {
+            animation: xpFloat 1.5s ease-out forwards;
+        }
+
+        /* Achievement popup */
+        @keyframes achievePop {
+            0% { opacity: 0; transform: scale(0.5) translateY(20px); }
+            50% { opacity: 1; transform: scale(1.1) translateY(-10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .achieve-pop {
+            animation: achievePop 0.6s ease-out forwards;
+        }
+
+        /* Progress bar animation */
+        .progress-bar { transition: width 0.5s ease-in-out; }
+
+        /* Feature 3: Level-up celebration */
+        @keyframes levelUpPop {
+            0% { opacity: 0; transform: scale(0.3) rotate(-10deg); }
+            50% { opacity: 1; transform: scale(1.15) rotate(3deg); }
+            70% { transform: scale(0.95) rotate(-1deg); }
+            100% { opacity: 1; transform: scale(1) rotate(0deg); }
+        }
+        .level-up-pop {
+            animation: levelUpPop 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes confettiBurst {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-120px) scale(0.3); }
+        }
+        .confetti-burst {
+            animation: confettiBurst 1.2s ease-out forwards;
+        }
+
+        @keyframes swordSpin {
+            0% { transform: rotate(0deg) scale(1); }
+            50% { transform: rotate(180deg) scale(1.3); }
+            100% { transform: rotate(360deg) scale(1); }
+        }
+        .sword-spin {
+            animation: swordSpin 1s ease-in-out;
+        }
+
+        /* Feature 2: Markdown content styling */
+        .md-content h1 { font-size: 1.5em; font-weight: bold; margin: 0.5em 0; }
+        .md-content h2 { font-size: 1.3em; font-weight: bold; margin: 0.4em 0; }
+        .md-content h3 { font-size: 1.1em; font-weight: bold; margin: 0.3em 0; }
+        .md-content p { margin: 0.4em 0; }
+        .md-content ul, .md-content ol { padding-left: 1.5em; margin: 0.4em 0; }
+        .md-content ul { list-style-type: disc; }
+        .md-content ol { list-style-type: decimal; }
+        .md-content code {
+            background: #f3f4f6; padding: 0.15em 0.4em; border-radius: 0.25em;
+            font-size: 0.9em; font-family: monospace;
+        }
+        .md-content pre {
+            background: #1f2937; color: #e5e7eb; padding: 0.8em;
+            border-radius: 0.5em; overflow-x: auto; margin: 0.5em 0;
+        }
+        .md-content pre code { background: transparent; color: inherit; padding: 0; }
+        .md-content blockquote {
+            border-left: 3px solid #d1d5db; padding-left: 0.8em;
+            color: #6b7280; margin: 0.5em 0;
+        }
+        .md-content strong { font-weight: bold; }
+        .md-content em { font-style: italic; }
+
+        /* Feature 4: Mobile card height */
+        .card-min-h { min-height: 200px; }
+        @media (min-width: 768px) {
+            .card-min-h { min-height: 300px; }
+        }
+    </style>
+</head>
+<body class="bg-amber-50 min-h-screen">
+    <!-- Navigation -->
+    <nav class="bg-amber-600 text-white shadow-lg" x-data="{ mobileOpen: false }">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+            <a href="/" class="text-xl font-bold flex items-center gap-2">
+                <span class="text-2xl">&#9876;</span> Memory Fighter
+            </a>
+            <!-- Desktop nav -->
+            <div class="hidden md:flex items-center gap-4 text-sm">
+                <a href="/" class="hover:text-amber-200 transition">仪表盘</a>
+                <a href="/decks" class="hover:text-amber-200 transition">牌组</a>
+                <a href="/review" class="hover:text-amber-200 transition bg-amber-700 px-3 py-1 rounded">开始复习</a>
+            </div>
+            <!-- Mobile hamburger -->
+            <button @click="mobileOpen = !mobileOpen" class="md:hidden p-1">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path x-show="!mobileOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                    <path x-show="mobileOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <!-- Mobile menu -->
+        <div x-show="mobileOpen" x-transition class="md:hidden px-4 pb-3 space-y-2">
+            <a href="/" class="block py-2 hover:text-amber-200 transition">仪表盘</a>
+            <a href="/decks" class="block py-2 hover:text-amber-200 transition">牌组</a>
+            <a href="/review" class="block py-2 bg-amber-700 px-3 rounded text-center">开始复习</a>
+        </div>
+    </nav>
+
+    <!-- Main content -->
+    <main class="max-w-5xl mx-auto px-4 py-6">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+        // Feature 2: Configure marked.js
+        if (typeof marked !== 'undefined') {
+            marked.setOptions({ breaks: true, gfm: true });
+        }
+
+        function renderMd(text) {
+            if (!text) return '';
+            if (typeof marked !== 'undefined') {
+                return marked.parse(text);
+            }
+            return text.replace(/\n/g, '<br>');
+        }
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>
